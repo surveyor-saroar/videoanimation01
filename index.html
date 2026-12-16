@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>3D Card Stacking Animation (16:9 Landscape)</title>
+<title>3D Card Stacking Animation (9:16 Vertical)</title>
 <style>
   * {
     box-sizing: border-box;
@@ -12,7 +12,7 @@
   }
 
   body {
-    background-color: #07090d;
+    background-color: #05070a;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -21,20 +21,19 @@
     font-family: 'Segoe UI', system-ui, sans-serif;
   }
 
-  /* ১৬:৯ ল্যান্ডস্কেপ ক্যানভাস ফ্রেম */
+  /* ৯:১৬ ভার্টিক্যাল ক্যানভাস ফ্রেম */
   .stage {
     position: relative;
-    width: 100vw;
-    max-width: 1280px;
-    aspect-ratio: 16 / 9;
-    max-height: 100vh;
-    background: radial-gradient(circle at 55% 48%, #1e2538 0%, #090b10 85%);
+    height: 100vh;
+    aspect-ratio: 9 / 16;
+    max-width: 100vw;
+    background: radial-gradient(circle at 50% 45%, #1e2538 0%, #080a0f 85%);
     overflow: hidden;
-    perspective: 1500px;
-    box-shadow: 0 30px 70px rgba(0, 0, 0, 0.85);
+    perspective: 1400px;
+    box-shadow: 0 25px 70px rgba(0, 0, 0, 0.9);
   }
 
-  /* সব কার্ডের মূল কন্টেইনার (৫ সেকেন্ড পর পুরো গ্রুপ বাম দিকে স্লাইড আউট করার জন্য) */
+  /* সব কার্ডের মূল কন্টেইনার */
   .card-group {
     position: absolute;
     inset: 0;
@@ -46,26 +45,25 @@
   }
 
   .card-group.slide-out-left {
-    transform: translateX(-115%) scale(0.92);
+    transform: translateX(-125%) scale(0.9);
     opacity: 0;
   }
 
-  /* ল্যান্ডস্কেপের জন্য কার্ডের সাইজ ও স্টাইল */
+  /* ৯:১৬ ভার্টিক্যাল স্ক্রিনের জন্য কার্ডের সাইজ ও স্টাইল */
   .card {
     position: absolute;
-    width: 340px;
-    height: 440px;
+    width: 66%;
+    aspect-ratio: 3 / 4;
     border-radius: 22px;
     background: #161b26;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    box-shadow: -22px 25px 50px rgba(0, 0, 0, 0.7);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: -18px 22px 45px rgba(0, 0, 0, 0.75);
     overflow: hidden;
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
     opacity: 0;
-    /* শুরুতে ডান দিকে স্ক্রিনের বাইরে ও হালকা বাঁকানো থাকবে */
-    transform: translate3d(780px, 25px, 120px) rotateY(-22deg) rotateZ(7deg) scale(1.08);
+    transform: translate3d(140%, 30px, 120px) rotateY(-20deg) rotateZ(7deg) scale(1.08);
     transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1), 
                 opacity 0.5s ease,
                 filter 0.6s ease;
@@ -85,52 +83,52 @@
   .card-info {
     position: relative;
     z-index: 2;
-    padding: 24px;
+    padding: 20px;
     background: linear-gradient(to top, rgba(0, 0, 0, 0.92) 15%, transparent 100%);
     color: #fff;
   }
 
   .card-title {
-    font-size: 1.55rem;
+    font-size: 1.35rem;
     font-weight: 700;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.4px;
   }
 
   .card-sub {
-    font-size: 0.95rem;
+    font-size: 0.88rem;
     color: #ffd24c;
-    margin-top: 5px;
+    margin-top: 4px;
     font-weight: 500;
   }
 
-  /* সক্রিয় (সামনের) কার্ড - ল্যান্ডস্কেপে সামান্য ডানদিকে ফোকাস রাখা হয়েছে যাতে বামে স্ট্যাক দেখা যায় */
+  /* সক্রিয় (সামনের) কার্ড */
   .card.active {
     opacity: 1;
-    transform: translate3d(90px, 0px, 0px) rotateY(0deg) rotateZ(0deg) scale(1);
+    transform: translate3d(26px, 0px, 0px) rotateY(0deg) rotateZ(0deg) scale(1);
     filter: brightness(1);
   }
 
-  /* শেষ কার্ডে জুম-ইন ও সেন্টারিং ইফেক্ট (৩.৫ - ৫ সেকেন্ড) */
+  /* শেষ কার্ডে জুম-ইন ও সেন্টারিং ইফেক্ট */
   .card.final-zoom {
-    transform: translate3d(40px, 0px, 50px) scale(1.13);
+    transform: translate3d(0px, 0px, 50px) scale(1.12);
     transition: transform 1.6s cubic-bezier(0.25, 1, 0.5, 1);
   }
 
   /* রিস্টার্ট বাটন */
   .replay-btn {
     position: absolute;
-    bottom: 24px;
-    right: 28px;
+    bottom: 22px;
+    right: 22px;
     z-index: 100;
     background: rgba(255, 255, 255, 0.12);
     color: #fff;
     border: 1px solid rgba(255, 255, 255, 0.25);
-    padding: 9px 18px;
+    padding: 8px 16px;
     border-radius: 30px;
-    font-size: 0.9rem;
+    font-size: 0.85rem;
     cursor: pointer;
     backdrop-filter: blur(8px);
-    transition: background 0.3s;
+    transition: opacity 0.3s, background 0.3s;
   }
 
   .replay-btn:hover {
@@ -143,21 +141,21 @@
 
 <div class="stage" id="stage">
   <div class="card-group" id="cardGroup"></div>
-  <button class="replay-btn" onclick="startAnimation()">↻ Replay</button>
+  <button class="replay-btn" id="replayBtn" onclick="startAnimation()">↻ Replay</button>
 </div>
 
 <script>
-  // এখানে আপনার ছবির লিংক বা লোকাল ফাইলের নাম (যেমন: 'img1.jpg') বসাবেন
+  // আপনার ৫টি ছবি এখানে যুক্ত করা হয়েছে
   const cardsData = [
-    { title: "Violin", sub: "Solo Strings", img: "https://images.unsplash.com/photo-1612225330812-01a9c6b355ec?w=800&q=85" },
-    { title: "Viola NICO", sub: "Warm Acoustic", img: "https://images.unsplash.com/photo-1511192336575-5a79af67a629?w=800&q=85" },
-    { title: "Cello", sub: "Deep Resonance", img: "https://images.unsplash.com/photo-1519683109079-d5f539e1542f?w=800&q=85" },
-    { title: "Trombone", sub: "Brass Section", img: "https://images.unsplash.com/photo-1573871669414-010dbf73ca84?w=800&q=85" },
-    { title: "Jazz Trumpet", sub: "Expressive Lead", img: "https://images.unsplash.com/photo-1511192336575-5a79af67a629?w=800&q=85" },
-    { title: "HR Sound Cello", sub: "Master Edition", img: "https://images.unsplash.com/photo-1465847899084-d164df4dedc6?w=800&q=85" }
+    { title: "Picture 01", sub: "Featured View", img: "picture01.jpg" },
+    { title: "Picture 02", sub: "Highlight Shot", img: "picture02.jpg" },
+    { title: "Picture 03", sub: "Detailed Frame", img: "picture03.jpg" },
+    { title: "Picture 05", sub: "Special Angle", img: "picture05.jpg" },
+    { title: "Picture 07", sub: "Final Showcase", img: "picture07.jpg" }
   ];
 
   const cardGroup = document.getElementById('cardGroup');
+  const replayBtn = document.getElementById('replayBtn');
   let timeouts = [];
 
   function playSwoosh(freq = 280) {
@@ -182,6 +180,9 @@
   function startAnimation() {
     timeouts.forEach(t => clearTimeout(t));
     timeouts = [];
+
+    replayBtn.style.opacity = '0';
+    replayBtn.style.pointerEvents = 'none';
 
     cardGroup.classList.remove('slide-out-left');
     cardGroup.innerHTML = '';
@@ -208,22 +209,20 @@
         card.classList.add('active');
         playSwoosh(260 + i * 25);
 
-        // ল্যান্ডস্কেপ স্ক্রিনে আগের কার্ডগুলো বাম দিকে বেশি জায়গা নিয়ে ছড়িয়ে স্ট্যাক হবে
         for (let j = 0; j < i; j++) {
           const depth = i - j;
-          const offsetX = 90 - (depth * 75); // বাম দিকে চওড়াভাবে ছড়িয়ে যাবে
-          const offsetY = -depth * 6;
+          const offsetX = 26 - (depth * 24);
+          const offsetY = -depth * 14;
           const scale = Math.max(0.72, 1 - depth * 0.055);
           const brightness = Math.max(0.32, 1 - depth * 0.16);
-          const rotateZ = -depth * 2.5;
-          const rotateY = depth * 4;
+          const rotateZ = -depth * 2.4;
+          const rotateY = depth * 3.5;
 
           cardElements[j].style.transform = 
-            `translate3d(${offsetX}px, ${offsetY}px, ${-depth * 45}px) rotateY(${rotateY}deg) rotateZ(${rotateZ}deg) scale(${scale})`;
+            `translate3d(${offsetX}px, ${offsetY}px, ${-depth * 40}px) rotateY(${rotateY}deg) rotateZ(${rotateZ}deg) scale(${scale})`;
           cardElements[j].style.filter = `brightness(${brightness})`;
         }
 
-        // শেষ কার্ডে জুম-ইন ইফেক্ট
         if (i === cardElements.length - 1) {
           const zoomTimer = setTimeout(() => {
             card.classList.add('final-zoom');
@@ -236,13 +235,17 @@
       timeouts.push(t);
     });
 
-    // ৫.২ সেকেন্ডের মাথায় পুরো কার্ড গ্রুপ বাম দিকে স্লাইড-আউট হবে
     const endTimer = setTimeout(() => {
       cardGroup.classList.add('slide-out-left');
       playSwoosh(180);
     }, cardsData.length * interval + 2100);
 
-    timeouts.push(endTimer);
+    const showBtnTimer = setTimeout(() => {
+      replayBtn.style.opacity = '1';
+      replayBtn.style.pointerEvents = 'auto';
+    }, cardsData.length * interval + 3100);
+
+    timeouts.push(endTimer, showBtnTimer);
   }
 
   window.onload = startAnimation;
