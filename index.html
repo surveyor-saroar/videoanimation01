@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>3D Card Stacking Animation (Slide Left & Return From Right)</title>
+<title>3D Card Stacking & Sequential Slide-Out Right (9:16)</title>
 <style>
   * {
     box-sizing: border-box;
@@ -41,20 +41,6 @@
     justify-content: center;
     align-items: center;
     transform-style: preserve-3d;
-    transition: transform 1.35s cubic-bezier(0.76, 0, 0.24, 1), opacity 1.1s ease;
-  }
-
-  /* প্রথমে বাম দিকে সরে যাওয়া */
-  .card-group.slide-out-left {
-    transform: translateX(-135%) scale(0.92);
-    opacity: 0;
-  }
-
-  /* ২ সেকেন্ড পর উল্টো দিক (ডান দিক) থেকে ফেরত আসার প্রস্তুতি */
-  .card-group.enter-from-right {
-    transition: none;
-    transform: translateX(135%) scale(0.95);
-    opacity: 0;
   }
 
   /* ৯:১৬ ভার্টিক্যাল স্ক্রিনের জন্য কার্ডের সাইজ ও স্লো ট্রানজিশন */
@@ -72,7 +58,7 @@
     justify-content: flex-end;
     opacity: 0;
     transform: translate3d(140%, 30px, 120px) rotateY(-20deg) rotateZ(7deg) scale(1.08);
-    transition: transform 1.25s cubic-bezier(0.22, 1, 0.36, 1), 
+    transition: transform 1.25s cubic-bezier(0.22, 1, 0.36, 1),
                 opacity 0.75s ease,
                 filter 0.85s ease;
     will-change: transform, opacity;
@@ -160,9 +146,13 @@
     } catch (e) {}
   }
 
-  function renderCards() {
+  function startAnimation() {
+    timeouts.forEach(t => clearTimeout(t));
+    timeouts = [];
+
     cardGroup.innerHTML = '';
-    return cardsData.map((data, index) => {
+
+    const cardElements = cardsData.map((data, index) => {
       const card = document.createElement('div');
       card.className = 'card';
       card.style.zIndex = index + 1;
@@ -176,11 +166,10 @@
       cardGroup.appendChild(card);
       return card;
     });
-  }
 
-  function runCardSequence(cardElements) {
-    const interval = 850; // স্লো মোশন ইন্টারভ্যাল
+    const inInterval = 850; // প্রতিটি কার্ড একে একে আসার ব্যবধান
 
+    // ১. কার্ডগুলো একে একে এসে স্ট্যাক হবে এবং শেষ কার্ড জুম-ইন হবে
     cardElements.forEach((card, i) => {
       const t = setTimeout(() => {
         card.classList.add('active');
@@ -206,53 +195,42 @@
           }, 850);
           timeouts.push(zoomTimer);
         }
-      }, i * interval + 300);
+      }, i * inInterval + 300);
 
       timeouts.push(t);
     });
 
-    return cardsData.length * interval + 2800;
+    // ২. জুম-ইন শেষ হওয়ার পর বর্তমান পজিশনে থেকেই একে একে ডান দিকে স্লাইড করে বের হয়ে যাবে
+    const zoomCompleteTime = (cardElements.length - 1) * inInterval + 300 + 850 + 2200;
+    const outInterval = 550; // ডান দিকে একে একে বের হওয়ার ব্যবধান
+    const exitDuration = 1050;
+
+    // সামনের/উপরের কার্ড থেকে শুরু করে একে একে ডান দিকে স্লাইড আউট হবে
+    const exitOrder = [...cardElements].reverse();
+
+    exitOrder.forEach((card, idx) => {
+      const outTimer = setTimeout(() => {
+        card.classList.remove('final-zoom');
+        card.style.transition = `transform ${exitDuration}ms cubic-bezier(0.76, 0, 0.24, 1), opacity 0.7s ease`;
+        card.style.filter = 'brightness(1)';
+        card.style.opacity = '0';
+        card.style.transform = 'translate3d(150%, 20px, 80px) rotateY(18deg) rotateZ(6deg) scale(0.96)';
+        playSwoosh(210 + idx * 20);
+      }, zoomCompleteTime + idx * outInterval);
+
+      timeouts.push(outTimer);
+    });
+
+    // ৩. সব কার্ড ডান দিকে বের হয়ে যাওয়ার পর ২ সেকেন্ড বিরতি দিয়ে আবার নতুন করে শুরু হবে
+    const allExitedTime = zoomCompleteTime + (exitOrder.length - 1) * outInterval + exitDuration;
+    const restartTimer = setTimeout(() => {
+      startAnimation();
+    }, allExitedTime + 2000);
+
+    timeouts.push(restartTimer);
   }
 
-  function startAnimation(fromRight = false) {
-    timeouts.forEach(t => clearTimeout(t));
-    timeouts = [];
-
-    cardGroup.style.transition = 'none';
-    cardGroup.classList.remove('slide-out-left');
-
-    if (fromRight) {
-      // উল্টো দিক (ডান দিক) থেকে ফেরত আসার পজিশনে রাখা
-      cardGroup.classList.add('enter-from-right');
-      void cardGroup.offsetWidth;
-      cardGroup.style.transition = 'transform 1.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 1.1s ease';
-      cardGroup.classList.remove('enter-from-right');
-    } else {
-      cardGroup.classList.remove('enter-from-right');
-      void cardGroup.offsetWidth;
-      cardGroup.style.transition = 'transform 1.35s cubic-bezier(0.76, 0, 0.24, 1), opacity 1.1s ease';
-    }
-
-    const cardElements = renderCards();
-    const sequenceDuration = runCardSequence(cardElements);
-
-    // ১. প্রথমে বাম দিকে স্লাইড-আউট হবে
-    const slideOutDuration = 1350;
-    const endTimer = setTimeout(() => {
-      cardGroup.style.transition = 'transform 1.35s cubic-bezier(0.76, 0, 0.24, 1), opacity 1.1s ease';
-      cardGroup.classList.add('slide-out-left');
-      playSwoosh(170);
-    }, sequenceDuration);
-
-    // ২. বাম দিকে যাওয়ার পর ঠিক ২ সেকেন্ড (2000ms) অপেক্ষা করে উল্টো দিক (ডান দিক) থেকে ফেরত আসবে
-    const returnTimer = setTimeout(() => {
-      startAnimation(true);
-    }, sequenceDuration + slideOutDuration + 2000);
-
-    timeouts.push(endTimer, returnTimer);
-  }
-
-  window.onload = () => startAnimation(false);
+  window.onload = startAnimation;
 </script>
 
 </body>
