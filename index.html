@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>3D Card Stacking Animation (9:16 Vertical)</title>
+<title>3D Card Stacking Animation (Slow & Auto Return Loop)</title>
 <style>
   * {
     box-sizing: border-box;
@@ -33,7 +33,7 @@
     box-shadow: 0 25px 70px rgba(0, 0, 0, 0.9);
   }
 
-  /* সব কার্ডের মূল কন্টেইনার */
+  /* সব কার্ডের মূল কন্টেইনার (স্লো স্লাইড-আউট ট্রানজিশন) */
   .card-group {
     position: absolute;
     inset: 0;
@@ -41,7 +41,7 @@
     justify-content: center;
     align-items: center;
     transform-style: preserve-3d;
-    transition: transform 0.95s cubic-bezier(0.76, 0, 0.24, 1), opacity 0.8s ease;
+    transition: transform 1.35s cubic-bezier(0.76, 0, 0.24, 1), opacity 1.1s ease;
   }
 
   .card-group.slide-out-left {
@@ -49,7 +49,7 @@
     opacity: 0;
   }
 
-  /* ৯:১৬ ভার্টিক্যাল স্ক্রিনের জন্য কার্ডের সাইজ ও স্টাইল */
+  /* ৯:১৬ ভার্টিক্যাল স্ক্রিনের জন্য কার্ডের সাইজ ও স্লো ট্রানজিশন */
   .card {
     position: absolute;
     width: 66%;
@@ -64,9 +64,10 @@
     justify-content: flex-end;
     opacity: 0;
     transform: translate3d(140%, 30px, 120px) rotateY(-20deg) rotateZ(7deg) scale(1.08);
-    transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1), 
-                opacity 0.5s ease,
-                filter 0.6s ease;
+    /* কার্ডের গতি আরও স্লো ও স্মুথ করার জন্য 1.25s করা হয়েছে */
+    transition: transform 1.25s cubic-bezier(0.22, 1, 0.36, 1), 
+                opacity 0.75s ease,
+                filter 0.85s ease;
     will-change: transform, opacity;
   }
 
@@ -108,32 +109,10 @@
     filter: brightness(1);
   }
 
-  /* শেষ কার্ডে জুম-ইন ও সেন্টারিং ইফেক্ট */
+  /* শেষ কার্ডে স্লো জুম-ইন ও সেন্টারিং ইফেক্ট */
   .card.final-zoom {
     transform: translate3d(0px, 0px, 50px) scale(1.12);
-    transition: transform 1.6s cubic-bezier(0.25, 1, 0.5, 1);
-  }
-
-  /* রিস্টার্ট বাটন */
-  .replay-btn {
-    position: absolute;
-    bottom: 22px;
-    right: 22px;
-    z-index: 100;
-    background: rgba(255, 255, 255, 0.12);
-    color: #fff;
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    padding: 8px 16px;
-    border-radius: 30px;
-    font-size: 0.85rem;
-    cursor: pointer;
-    backdrop-filter: blur(8px);
-    transition: opacity 0.3s, background 0.3s;
-  }
-
-  .replay-btn:hover {
-    background: rgba(255, 210, 76, 0.25);
-    border-color: #ffd24c;
+    transition: transform 2.2s cubic-bezier(0.25, 1, 0.5, 1);
   }
 </style>
 </head>
@@ -141,39 +120,36 @@
 
 <div class="stage" id="stage">
   <div class="card-group" id="cardGroup"></div>
-  <button class="replay-btn" id="replayBtn" onclick="startAnimation()">↻ Replay</button>
 </div>
 
 <script>
-  // আপনার ৫টি ছবি এখানে যুক্ত করা হয়েছে
   const cardsData = [
     { title: "Picture 01", sub: "Featured View", img: "picture01.jpg" },
     { title: "Picture 02", sub: "Highlight Shot", img: "picture02.jpg" },
-    { title: "Picture 03", sub: "Detailed Frame", img: "picture03.jpg" },
+    { title: "Picture 03", sub: "Detailed Frame", img: "picture03.png" },
     { title: "Picture 05", sub: "Special Angle", img: "picture05.jpg" },
     { title: "Picture 07", sub: "Final Showcase", img: "picture07.jpg" }
   ];
 
   const cardGroup = document.getElementById('cardGroup');
-  const replayBtn = document.getElementById('replayBtn');
   let timeouts = [];
 
-  function playSwoosh(freq = 280) {
+  function playSwoosh(freq = 260) {
     try {
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(70, ctx.currentTime + 0.25);
+      osc.frequency.exponentialRampToValueAtTime(65, ctx.currentTime + 0.35);
 
-      gain.gain.setValueAtTime(0.06, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+      gain.gain.setValueAtTime(0.05, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
 
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start();
-      osc.stop(ctx.currentTime + 0.25);
+      osc.stop(ctx.currentTime + 0.35);
     } catch (e) {}
   }
 
@@ -181,11 +157,12 @@
     timeouts.forEach(t => clearTimeout(t));
     timeouts = [];
 
-    replayBtn.style.opacity = '0';
-    replayBtn.style.pointerEvents = 'none';
-
+    // রিটার্ন অ্যানিমেশনের আগে আগের ট্রানজিশন সাময়িক বন্ধ রেখে পরিষ্কারভাবে রিসেট করা
+    cardGroup.style.transition = 'none';
     cardGroup.classList.remove('slide-out-left');
     cardGroup.innerHTML = '';
+    void cardGroup.offsetWidth; // Reflow নিশ্চিত করা
+    cardGroup.style.transition = 'transform 1.35s cubic-bezier(0.76, 0, 0.24, 1), opacity 1.1s ease';
 
     const cardElements = cardsData.map((data, index) => {
       const card = document.createElement('div');
@@ -202,12 +179,13 @@
       return card;
     });
 
-    const interval = 520;
+    // প্রতিটি কার্ড আসার ব্যবধান বাড়িয়ে 850ms করা হয়েছে (স্লো মোশনের জন্য)
+    const interval = 850;
 
     cardElements.forEach((card, i) => {
       const t = setTimeout(() => {
         card.classList.add('active');
-        playSwoosh(260 + i * 25);
+        playSwoosh(240 + i * 22);
 
         for (let j = 0; j < i; j++) {
           const depth = i - j;
@@ -223,29 +201,32 @@
           cardElements[j].style.filter = `brightness(${brightness})`;
         }
 
+        // শেষ কার্ডটি এলে ধীরে জুম-ইন হবে
         if (i === cardElements.length - 1) {
           const zoomTimer = setTimeout(() => {
             card.classList.add('final-zoom');
-          }, 600);
+          }, 850);
           timeouts.push(zoomTimer);
         }
 
-      }, i * interval + 200);
+      }, i * interval + 300);
 
       timeouts.push(t);
     });
 
+    // সব কার্ড দেখানো ও জুম-ইন শেষ হওয়ার পর পুরো গ্রুপ বাম দিকে স্লাইড-আউট হবে
+    const slideOutTime = cardsData.length * interval + 2800;
     const endTimer = setTimeout(() => {
       cardGroup.classList.add('slide-out-left');
-      playSwoosh(180);
-    }, cardsData.length * interval + 2100);
+      playSwoosh(170);
+    }, slideOutTime);
 
-    const showBtnTimer = setTimeout(() => {
-      replayBtn.style.opacity = '1';
-      replayBtn.style.pointerEvents = 'auto';
-    }, cardsData.length * interval + 3100);
+    // স্লাইড-আউট শেষ হওয়ার (1.35s) ঠিক ২ সেকেন্ড (2000ms) পর আবার শুরু থেকে রিটার্ন অ্যানিমেশন হবে
+    const returnTimer = setTimeout(() => {
+      startAnimation();
+    }, slideOutTime + 1350 + 2000);
 
-    timeouts.push(endTimer, showBtnTimer);
+    timeouts.push(endTimer, returnTimer);
   }
 
   window.onload = startAnimation;
