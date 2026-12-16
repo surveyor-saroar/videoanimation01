@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>9:16 Two-Phase Card Animation (Left Exit -> 2s Pause -> From Left & Right Exit)</title>
+<title>9:16 Two-Phase Card Animation (Smart Stack Side)</title>
 <style>
   * {
     box-sizing: border-box;
@@ -137,7 +137,7 @@
     } catch (e) {}
   }
 
-  // প্রবেশের দিক অনুযায়ী শুরুর পজিশন (ডান থেকে বা বাম থেকে)
+  // প্রবেশের দিক অনুযায়ী শুরুর পজিশন
   function getInitialTransform(fromSide) {
     if (fromSide === 'left') {
       return 'translate3d(-140%, 30px, 120px) rotateY(20deg) rotateZ(-7deg) scale(1.08)';
@@ -145,7 +145,7 @@
     return 'translate3d(140%, 30px, 120px) rotateY(-20deg) rotateZ(7deg) scale(1.08)';
   }
 
-  // প্রস্থানের দিক অনুযায়ী শেষের পজিশন (বাম দিকে বা ডান দিকে)
+  // প্রস্থানের দিক অনুযায়ী শেষের পজিশন
   function getExitTransform(toSide) {
     if (toSide === 'right') {
       return 'translate3d(145%, 20px, 100px) rotateY(18deg) rotateZ(6deg) scale(0.95)';
@@ -181,29 +181,33 @@
     const cardElements = createCards(fromSide);
     void cardGroup.offsetWidth;
 
-    const inInterval = 850; // স্লো মোশনে একে একে আসার ব্যবধান
+    const inInterval = 850;
     const enterDuration = 1250;
     const zoomDelay = 850;
     const zoomDuration = 2200;
     const exitDuration = 1250;
+
+    // বাম দিক থেকে এলে সক্রিয় কার্ড সামান্য বামে থাকবে যেন স্ট্যাক ডান দিকে হয়
+    const activeX = fromSide === 'left' ? -26 : 26;
 
     cardElements.forEach((card, i) => {
       const t = setTimeout(() => {
         card.style.transition = `transform ${enterDuration}ms cubic-bezier(0.22, 1, 0.36, 1), opacity 0.75s ease, filter 0.85s ease`;
         card.style.opacity = '1';
         card.style.filter = 'brightness(1)';
-        card.style.transform = 'translate3d(26px, 0px, 0px) rotateY(0deg) rotateZ(0deg) scale(1)';
+        card.style.transform = `translate3d(${activeX}px, 0px, 0px) rotateY(0deg) rotateZ(0deg) scale(1)`;
         playSwoosh(240 + i * 22);
 
-        // আগের কার্ডগুলো স্তূপাকার (Stack) হয়ে পেছনে সাজানো
+        // আগের কার্ডগুলোর স্ট্যাক: বাম থেকে এলে ডান দিকে (+depth * 24), ডান থেকে এলে বাম দিকে (-depth * 24)
         for (let j = 0; j < i; j++) {
           const depth = i - j;
-          const offsetX = 26 - (depth * 24);
+          const dirSign = fromSide === 'left' ? 1 : -1;
+          const offsetX = activeX + (dirSign * depth * 24);
           const offsetY = -depth * 14;
           const scale = Math.max(0.72, 1 - depth * 0.055);
           const brightness = Math.max(0.32, 1 - depth * 0.16);
-          const rotateZ = -depth * 2.4;
-          const rotateY = depth * 3.5;
+          const rotateZ = -dirSign * depth * 2.4;
+          const rotateY = -dirSign * depth * 3.5;
 
           cardElements[j].style.transform =
             `translate3d(${offsetX}px, ${offsetY}px, ${-depth * 40}px) rotateY(${rotateY}deg) rotateZ(${rotateZ}deg) scale(${scale})`;
@@ -223,7 +227,6 @@
       timeouts.push(t);
     });
 
-    // জুম-ইন শেষ হওয়ার পর নির্ধারিত দিকে (বামে বা ডানে) স্লাইড-আউট
     const exitStartTime = (cardElements.length - 1) * inInterval + 300 + zoomDelay + zoomDuration;
     const exitTimer = setTimeout(() => {
       cardGroup.style.transition = `transform ${exitDuration}ms cubic-bezier(0.76, 0, 0.24, 1), opacity 1s ease`;
@@ -249,7 +252,7 @@
       onComplete: () => {
         // ২ সেকেন্ড বিরতি
         const pauseTimer = setTimeout(() => {
-          // ২য় ধাপ: বাম দিক থেকে একই অ্যানিমেশন করে ডান দিকে যাবে
+          // ২য় ধাপ: বাম দিক থেকে এসে ডান দিকে স্ট্যাক হবে এবং শেষে ডান দিকে যাবে
           runPhase({
             fromSide: 'left',
             toSide: 'right',
