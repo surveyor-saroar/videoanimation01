@@ -1,278 +1,850 @@
 <!DOCTYPE html>
 <html lang="bn">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>9:16 Two-Phase Card Animation (Smart Stack Side)</title>
-<style>
-  * {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-  }
+  <meta charset="utf-8" />
+  <title>Cyprus to Bangladesh - Smart Stack Side + Fast Box Blur (20s)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/@turf/turf@7/turf.min.js"></script>
+  <style>
+    :root {
+      --callout-accent: #c084fc;
+      --callout-glow: rgba(192, 132, 252, 0.50);
+      --callout-bg: rgba(18, 12, 32, 0.90);
+    }
 
-  body {
-    background-color: #05070a;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    min-height: 100vh;
-    overflow: hidden;
-    font-family: 'Segoe UI', system-ui, sans-serif;
-  }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
 
-  /* ৯:১৬ ভার্টিক্যাল ক্যানভাস ফ্রেম */
-  .stage {
-    position: relative;
-    height: 100vh;
-    aspect-ratio: 9 / 16;
-    max-width: 100vw;
-    background: radial-gradient(circle at 50% 45%, #1e2538 0%, #080a0f 85%);
-    overflow: hidden;
-    perspective: 1400px;
-    box-shadow: 0 25px 70px rgba(0, 0, 0, 0.9);
-  }
+    html, body, #map {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #0f172a;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
 
-  /* সব কার্ডের মূল কন্টেইনার */
-  .card-group {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    transform-style: preserve-3d;
-  }
+    /* Fast Box Blur Overlay (কার্ড প্রবেশের ৫ সেকেন্ড পর ম্যাপ ঢেকে দেবে) */
+    #mapBlurOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      pointer-events: none;
+      opacity: 0;
+      background: rgba(15, 23, 42, 0.35);
+      backdrop-filter: blur(0px);
+      -webkit-backdrop-filter: blur(0px);
+      transition: opacity 0.22s ease-out, backdrop-filter 0.22s ease-out, -webkit-backdrop-filter 0.22s ease-out;
+    }
+    #mapBlurOverlay.active {
+      opacity: 1;
+      backdrop-filter: blur(18px) saturate(1.1);
+      -webkit-backdrop-filter: blur(18px) saturate(1.1);
+    }
 
-  /* ৯:১৬ ভার্টিক্যাল স্ক্রিনের জন্য কার্ডের সাইজ ও স্লো ট্রানজিশন */
-  .card {
-    position: absolute;
-    width: 66%;
-    aspect-ratio: 3 / 4;
-    border-radius: 22px;
-    background: #161b26;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    box-shadow: -18px 22px 45px rgba(0, 0, 0, 0.75);
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-    opacity: 0;
-    transition: transform 1.25s cubic-bezier(0.22, 1, 0.36, 1),
-                opacity 0.75s ease,
-                filter 0.85s ease;
-    will-change: transform, opacity;
-  }
+    #birdLayer {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 15;
+      overflow: visible;
+    }
 
-  .card img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    z-index: 1;
-  }
+    #calloutLayer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 20;
+    }
 
-  /* কার্ডের নিচে টেক্সট ও শ্যাডো ওভারলে */
-  .card-info {
-    position: relative;
-    z-index: 2;
-    padding: 20px;
-    background: linear-gradient(to top, rgba(0, 0, 0, 0.92) 15%, transparent 100%);
-    color: #fff;
-  }
+    .hud-panel {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 70;
+      background: rgba(18, 12, 32, 0.88);
+      border: 1px solid var(--callout-accent);
+      border-radius: 12px;
+      padding: 12px 16px;
+      color: #f3e8ff;
+      min-width: 265px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(8px);
+      font-size: 13px;
+      transition: border-color 0.5s ease;
+    }
+    .hud-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: var(--callout-accent);
+      margin-bottom: 8px;
+      font-weight: 700;
+      transition: color 0.5s ease;
+    }
+    .hud-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 14px;
+      margin: 4px 0;
+      font-family: Consolas, monospace;
+    }
+    .hud-label { color: #cbd5e1; }
+    .hud-val { color: #ffffff; font-weight: 700; }
 
-  .card-title {
-    font-size: 1.35rem;
-    font-weight: 700;
-    letter-spacing: 0.4px;
-  }
+    .controls {
+      position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+      z-index: 70; display: flex; gap: 10px;
+    }
+    .btn {
+      background: rgba(15, 23, 42, 0.9); color: #fff;
+      border: 1px solid var(--callout-accent);
+      padding: 10px 20px; border-radius: 999px;
+      cursor: pointer; font-size: 14px; font-weight: 600;
+      backdrop-filter: blur(8px); transition: 0.25s;
+    }
+    .btn:hover { background: var(--callout-accent); color: #0f172a; }
 
-  .card-sub {
-    font-size: 0.88rem;
-    color: #ffd24c;
-    margin-top: 4px;
-    font-weight: 500;
-  }
-</style>
+    .ref-callout {
+      position: fixed;
+      left: 0; top: 0;
+      display: flex;
+      align-items: center;
+      pointer-events: none;
+      opacity: 0;
+      transform-origin: 14px 82px;
+      transition: opacity 0.45s ease;
+      will-change: transform, opacity;
+    }
+    .ref-callout.visible { opacity: 1; }
+    .ref-svg {
+      width: 140px; height: 96px;
+      overflow: visible; flex-shrink: 0;
+      filter: drop-shadow(0 0 8px var(--callout-glow));
+    }
+    .ref-stroke { stroke: var(--callout-accent); transition: stroke 0.5s ease; }
+    .ref-fill { fill: var(--callout-accent); transition: fill 0.5s ease; }
+    .ref-text {
+      margin-left: 6px; margin-top: -18px;
+      background: var(--callout-bg);
+      border-left: 2.5px solid var(--callout-accent);
+      padding: 6px 12px;
+      border-radius: 0 8px 8px 0;
+      backdrop-filter: blur(6px);
+      transition: border-color 0.5s ease;
+    }
+    .ref-heading {
+      color: #f8fafc; font-size: 17px;
+      font-weight: 800; letter-spacing: 0.6px; line-height: 1.15;
+    }
+    .ref-sub {
+      color: #e2e8f0; font-size: 11.5px;
+      line-height: 1.35; margin-top: 4px;
+    }
+
+    /* Smart Stack Side Card Stage */
+    #cardOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 45;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      pointer-events: none;
+      perspective: 1400px;
+      overflow: hidden;
+    }
+
+    .card-group {
+      position: relative;
+      width: min(520px, 92vw);
+      height: min(680px, 84vh);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      transform-style: preserve-3d;
+    }
+
+    .stack-card {
+      position: absolute;
+      width: 66%;
+      aspect-ratio: 3 / 4;
+      border-radius: 22px;
+      background: #161b26;
+      border: 1.5px solid rgba(255, 255, 255, 0.25);
+      box-shadow: -18px 22px 45px rgba(0, 0, 0, 0.78);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      opacity: 0;
+      transition: transform 1.25s cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity 0.75s ease,
+                  filter 0.85s ease;
+      will-change: transform, opacity;
+    }
+
+    .stack-card video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 1;
+    }
+
+    .card-info {
+      position: relative;
+      z-index: 2;
+      padding: 18px 20px;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.92) 18%, transparent 100%);
+      color: #fff;
+    }
+
+    .card-title {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+    }
+
+    .card-sub {
+      font-size: 0.85rem;
+      color: #ffd24c;
+      margin-top: 4px;
+      font-weight: 500;
+    }
+
+    #soundUnlockBtn {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 80;
+      display: none;
+      background: #f59e0b;
+      color: #0f172a;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(245, 158, 11, 0.45);
+    }
+  </style>
 </head>
 <body>
+  <div id="map"></div>
+  <button id="soundUnlockBtn">🔊 সাউন্ড চালু করুন</button>
 
-<div class="stage" id="stage">
-  <div class="card-group" id="cardGroup"></div>
-</div>
+  <!-- Feathered Slit SVG Bird Formation (6 -> 4 -> 3 -> 2) -->
+  <svg id="birdLayer" xmlns="http://www.w3.org/2000/svg"></svg>
 
-<script>
-  const cardsData = [
-    { title: "Picture 01", sub: "Featured View", img: "picture01.jpg" },
-    { title: "Picture 02", sub: "Highlight Shot", img: "picture02.jpg" },
-    { title: "Picture 03", sub: "Detailed Frame", img: "picture03.png" },
-    { title: "Picture 05", sub: "Special Angle", img: "picture05.jpg" },
-    { title: "Picture 07", sub: "Final Showcase", img: "picture07.jpg" }
-  ];
+  <!-- Locked Callouts -->
+  <div id="calloutLayer">
+    <div id="cyprusCallout" class="ref-callout visible">
+      <svg class="ref-svg" viewBox="0 0 140 96">
+        <circle class="ref-fill" cx="14" cy="82" r="6" />
+        <polyline class="ref-stroke" points="14,82 46,42 108,42" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+        <polygon class="ref-fill" points="103,82 114,82 134,12 123,12" />
+      </svg>
+      <div class="ref-text">
+        <div class="ref-heading">সাইপ্রাস</div>
+        <div class="ref-sub">যাত্রা শুরু • পূর্ব ভূমধ্যসাগর</div>
+      </div>
+    </div>
 
-  const cardGroup = document.getElementById('cardGroup');
-  let timeouts = [];
+    <div id="bdCallout" class="ref-callout">
+      <svg class="ref-svg" viewBox="0 0 140 96">
+        <circle class="ref-fill" cx="14" cy="82" r="6" />
+        <polyline class="ref-stroke" points="14,82 46,42 108,42" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+        <polygon class="ref-fill" points="103,82 114,82 134,12 123,12" />
+      </svg>
+      <div class="ref-text">
+        <div class="ref-heading">বাংলাদেশ</div>
+        <div class="ref-sub">গন্তব্য • দক্ষিণ এশিয়া</div>
+      </div>
+    </div>
+  </div>
 
-  function clearAllTimers() {
-    timeouts.forEach(t => clearTimeout(t));
-    timeouts = [];
-  }
+  <!-- Fast Box Blur Layer (Covers Map 5s after Cards Enter) -->
+  <div id="mapBlurOverlay"></div>
 
-  function playSwoosh(freq = 260) {
-    try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(65, ctx.currentTime + 0.35);
+  <!-- HUD Panel -->
+  <div class="hud-panel">
+    <div class="hud-title">Camera Telemetry (20s)</div>
+    <div class="hud-row"><span class="hud-label">সময় (Time):</span><span class="hud-val" id="hudTime">0.00s / 20.00s</span></div>
+    <div class="hud-row"><span class="hud-label">স্টেজ:</span><span class="hud-val" id="hudStage">Map Intro (0–2s)</span></div>
+    <div class="hud-row"><span class="hud-label">টার্গেট (Target):</span><span class="hud-val" id="hudTarget">Cyprus</span></div>
+    <div class="hud-row"><span class="hud-label">জেড (Pitch):</span><span class="hud-val" id="hudPitch">40.0°</span></div>
+    <div class="hud-row"><span class="hud-label">জুম (Zoom):</span><span class="hud-val" id="hudZoom">6.50</span></div>
+    <div class="hud-row"><span class="hud-label">রোটেশন (Rot):</span><span class="hud-val" id="hudRot">0.0°</span></div>
+  </div>
 
-      gain.gain.setValueAtTime(0.05, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+  <div class="controls">
+    <button class="btn" id="replayBtn">▶ আবার চালান (20s Sequence)</button>
+  </div>
 
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.35);
-    } catch (e) {}
-  }
+  <!-- Smart Stack Side Video Cards Overlay -->
+  <div id="cardOverlay">
+    <div class="card-group" id="cardGroup"></div>
+  </div>
 
-  // প্রবেশের দিক অনুযায়ী শুরুর পজিশন
-  function getInitialTransform(fromSide) {
-    if (fromSide === 'left') {
-      return 'translate3d(-140%, 30px, 120px) rotateY(20deg) rotateZ(-7deg) scale(1.08)';
-    }
-    return 'translate3d(140%, 30px, 120px) rotateY(-20deg) rotateZ(7deg) scale(1.08)';
-  }
+  <script>
+    const TOTAL_DURATION_MS = 20000;     // মোট ২০ সেকেন্ড
+    const MAP_FLIGHT_MS = 10000;         // ১০ সেকেন্ড ধরে ম্যাপ ফ্লাইট
+    const CARDS_START_DELAY_MS = 2000;   // ২ সেকেন্ড পর কার্ড অ্যানিমেশন চালু
+    const MAP_BLUR_DELAY_MS = CARDS_START_DELAY_MS + 5000; // কার্ড প্রবেশের ৫ সেকেন্ড পর (7s) ফাস্ট বক্স ব্লার
 
-  // প্রস্থানের দিক অনুযায়ী শেষের পজিশন
-  function getExitTransform(toSide) {
-    if (toSide === 'right') {
-      return 'translate3d(145%, 20px, 100px) rotateY(18deg) rotateZ(6deg) scale(0.95)';
-    }
-    return 'translate3d(-145%, 20px, 100px) rotateY(-18deg) rotateZ(-6deg) scale(0.95)';
-  }
+    const cardsData = [
+      { title: "Clip 01", sub: "video022.mp4 • Featured", video: "video022.mp4" },
+      { title: "Clip 02", sub: "video011.mp4 • Highlight", video: "video011.mp4" },
+      { title: "Clip 03", sub: "video022.mp4 • Detailed", video: "video022.mp4" },
+      { title: "Clip 04", sub: "video011.mp4 • Showcase", video: "video011.mp4" }
+    ];
 
-  function createCards(fromSide) {
-    cardGroup.style.transition = 'none';
-    cardGroup.style.transform = 'translate3d(0px, 0px, 0px) scale(1)';
-    cardGroup.style.opacity = '1';
-    cardGroup.innerHTML = '';
-
-    return cardsData.map((data, index) => {
-      const card = document.createElement('div');
-      card.className = 'card';
-      card.style.zIndex = index + 1;
-      card.style.opacity = '0';
-      card.style.transform = getInitialTransform(fromSide);
-      card.innerHTML = `
-        <img src="${data.img}" alt="${data.title}">
-        <div class="card-info">
-          <div class="card-title">${data.title}</div>
-          <div class="card-sub">${data.sub}</div>
-        </div>
-      `;
-      cardGroup.appendChild(card);
-      return card;
-    });
-  }
-
-  function runPhase({ fromSide, toSide, onComplete }) {
-    const cardElements = createCards(fromSide);
-    void cardGroup.offsetWidth;
-
-    const inInterval = 850;
-    const enterDuration = 1250;
-    const zoomDelay = 850;
-    const zoomDuration = 2200;
-    const exitDuration = 1250;
-
-    // বাম দিক থেকে এলে সক্রিয় কার্ড সামান্য বামে থাকবে যেন স্ট্যাক ডান দিকে হয়
-    const activeX = fromSide === 'left' ? -26 : 26;
-
-    cardElements.forEach((card, i) => {
-      const t = setTimeout(() => {
-        card.style.transition = `transform ${enterDuration}ms cubic-bezier(0.22, 1, 0.36, 1), opacity 0.75s ease, filter 0.85s ease`;
-        card.style.opacity = '1';
-        card.style.filter = 'brightness(1)';
-        card.style.transform = `translate3d(${activeX}px, 0px, 0px) rotateY(0deg) rotateZ(0deg) scale(1)`;
-        playSwoosh(240 + i * 22);
-
-        // আগের কার্ডগুলোর স্ট্যাক: বাম থেকে এলে ডান দিকে (+depth * 24), ডান থেকে এলে বাম দিকে (-depth * 24)
-        for (let j = 0; j < i; j++) {
-          const depth = i - j;
-          const dirSign = fromSide === 'left' ? 1 : -1;
-          const offsetX = activeX + (dirSign * depth * 24);
-          const offsetY = -depth * 14;
-          const scale = Math.max(0.72, 1 - depth * 0.055);
-          const brightness = Math.max(0.32, 1 - depth * 0.16);
-          const rotateZ = -dirSign * depth * 2.4;
-          const rotateY = -dirSign * depth * 3.5;
-
-          cardElements[j].style.transform =
-            `translate3d(${offsetX}px, ${offsetY}px, ${-depth * 40}px) rotateY(${rotateY}deg) rotateZ(${rotateZ}deg) scale(${scale})`;
-          cardElements[j].style.filter = `brightness(${brightness})`;
-        }
-
-        // শেষ কার্ডে স্লো জুম-ইন
-        if (i === cardElements.length - 1) {
-          const zoomTimer = setTimeout(() => {
-            card.style.transition = `transform ${zoomDuration}ms cubic-bezier(0.25, 1, 0.5, 1), opacity 0.75s ease, filter 0.85s ease`;
-            card.style.transform = 'translate3d(0px, 0px, 50px) scale(1.12)';
-          }, zoomDelay);
-          timeouts.push(zoomTimer);
-        }
-      }, i * inInterval + 300);
-
-      timeouts.push(t);
-    });
-
-    const exitStartTime = (cardElements.length - 1) * inInterval + 300 + zoomDelay + zoomDuration;
-    const exitTimer = setTimeout(() => {
-      cardGroup.style.transition = `transform ${exitDuration}ms cubic-bezier(0.76, 0, 0.24, 1), opacity 1s ease`;
-      cardGroup.style.transform = getExitTransform(toSide);
-      cardGroup.style.opacity = '0';
-      playSwoosh(175);
-    }, exitStartTime);
-
-    const finishTimer = setTimeout(() => {
-      if (onComplete) onComplete();
-    }, exitStartTime + exitDuration);
-
-    timeouts.push(exitTimer, finishTimer);
-  }
-
-  function startFullCycle() {
-    clearAllTimers();
-
-    // ১ম ধাপ: ছবিগুলো এসে স্ট্যাক ও জুম-ইন হয়ে বাম দিকে যাবে
-    runPhase({
-      fromSide: 'right',
-      toSide: 'left',
-      onComplete: () => {
-        // ২ সেকেন্ড বিরতি
-        const pauseTimer = setTimeout(() => {
-          // ২য় ধাপ: বাম দিক থেকে এসে ডান দিকে স্ট্যাক হবে এবং শেষে ডান দিকে যাবে
-          runPhase({
-            fromSide: 'left',
-            toSide: 'right',
-            onComplete: () => {
-              // আরও ২ সেকেন্ড বিরতি দিয়ে আবার প্রথম ধাপ থেকে শুরু
-              const loopTimer = setTimeout(() => {
-                startFullCycle();
-              }, 2000);
-              timeouts.push(loopTimer);
+    const MAPTILER_KEY = "YOUR_MAPTILER_KEY";
+    const STYLE_URL = MAPTILER_KEY && MAPTILER_KEY !== "YOUR_MAPTILER_KEY"
+      ? `https://api.maptiler.com/maps/basic-v2/style.json?key=${MAPTILER_KEY}`
+      : {
+          version: 8,
+          sources: {
+            osm: {
+              type: "raster",
+              tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+              tileSize: 256,
+              attribution: "© OpenStreetMap contributors"
             }
-          });
-        }, 2000);
+          },
+          layers: [{ id: "osm-layer", type: "raster", source: "osm" }]
+        };
 
-        timeouts.push(pauseTimer);
-      }
+    const CYPRUS_CENTER = [33.4299, 35.1856];
+    const BD_CENTER = [90.3563, 23.6850];
+
+    const map = new maplibregl.Map({
+      container: "map",
+      style: STYLE_URL,
+      center: CYPRUS_CENTER,
+      zoom: 6.5,
+      pitch: 40,
+      bearing: 0,
+      antialias: true
     });
-  }
 
-  window.onload = startFullCycle;
-</script>
+    const COLOR_THEMES = [
+      { accent: "#c084fc", glow: "rgba(192, 132, 252, 0.50)", bg: "rgba(18, 12, 32, 0.90)" },
+      { accent: "#38bdf8", glow: "rgba(56, 189, 248, 0.50)",  bg: "rgba(10, 24, 38, 0.90)" },
+      { accent: "#34d399", glow: "rgba(52, 211, 153, 0.50)",  bg: "rgba(11, 33, 27, 0.90)" }
+    ];
 
+    function applyCalloutTheme(index) {
+      const theme = COLOR_THEMES[index % COLOR_THEMES.length];
+      document.documentElement.style.setProperty("--callout-accent", theme.accent);
+      document.documentElement.style.setProperty("--callout-glow", theme.glow);
+      document.documentElement.style.setProperty("--callout-bg", theme.bg);
+    }
+
+    const cyprusCallout = document.getElementById("cyprusCallout");
+    const bdCallout = document.getElementById("bdCallout");
+    const mapBlurOverlay = document.getElementById("mapBlurOverlay");
+
+    function syncLockedCallouts() {
+      const pCy = map.project(CYPRUS_CENTER);
+      const pBd = map.project(BD_CENTER);
+      const rot = map.getBearing();
+
+      cyprusCallout.style.transform =
+        `translate3d(${(pCy.x - 14).toFixed(1)}px, ${(pCy.y - 82).toFixed(1)}px, 0) rotate(${(rot * 0.2).toFixed(1)}deg)`;
+      bdCallout.style.transform =
+        `translate3d(${(pBd.x - 14).toFixed(1)}px, ${(pBd.y - 82).toFixed(1)}px, 0) rotate(${(rot * 0.2).toFixed(1)}deg)`;
+    }
+
+    map.on("move", syncLockedCallouts);
+    map.on("render", syncLockedCallouts);
+
+    const hudTime = document.getElementById("hudTime");
+    const hudStage = document.getElementById("hudStage");
+    const hudTarget = document.getElementById("hudTarget");
+    const hudPitch = document.getElementById("hudPitch");
+    const hudZoom = document.getElementById("hudZoom");
+    const hudRot = document.getElementById("hudRot");
+
+    let runToken = 0;
+    let cycleStartTime = performance.now();
+    let currentStageLabel = "Map Intro (0–2s)";
+
+    function updateHud(sec, target) {
+      hudTime.textContent = `${Math.min(sec, 20).toFixed(2)}s / 20.00s`;
+      hudStage.textContent = currentStageLabel;
+      hudTarget.textContent = target;
+      hudPitch.textContent = `${map.getPitch().toFixed(1)}°`;
+      hudZoom.textContent = map.getZoom().toFixed(2);
+      hudRot.textContent = `${map.getBearing().toFixed(1)}°`;
+    }
+
+    // Tiered SVG Bird Formation (6 -> 4 -> 3 -> 2)
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    const birdLayer = document.getElementById("birdLayer");
+    const FORMATION_ROWS = [
+      { count: 6, along:  95, spacing: 34, scale: 1.02 },
+      { count: 4, along:  15, spacing: 38, scale: 0.92 },
+      { count: 3, along: -65, spacing: 40, scale: 0.82 },
+      { count: 2, along: -140, spacing: 42, scale: 0.72 }
+    ];
+    let svgBirds = [];
+
+    function initSvgBirds() {
+      birdLayer.innerHTML = "";
+      svgBirds = [];
+      let id = 0;
+
+      FORMATION_ROWS.forEach((row, rowIdx) => {
+        for (let c = 0; c < row.count; c++) {
+          const g = document.createElementNS(SVG_NS, "g");
+          const bodyPath = document.createElementNS(SVG_NS, "path");
+          bodyPath.setAttribute("fill", "#0b1120");
+          bodyPath.setAttribute("stroke", "#f8fafc");
+          bodyPath.setAttribute("stroke-width", "0.35");
+          bodyPath.setAttribute("stroke-opacity", "0.4");
+
+          const slitsPath = document.createElementNS(SVG_NS, "path");
+          slitsPath.setAttribute("fill", "none");
+          slitsPath.setAttribute("stroke", "#e2e8f0");
+          slitsPath.setAttribute("stroke-width", "0.95");
+          slitsPath.setAttribute("stroke-linecap", "round");
+          slitsPath.setAttribute("stroke-opacity", "0.85");
+
+          g.appendChild(bodyPath);
+          g.appendChild(slitsPath);
+          birdLayer.appendChild(g);
+
+          const across = (c - (row.count - 1) / 2) * row.spacing + ((rowIdx % 2) * 8 - 4);
+          const vLag = -Math.abs(across) * 0.28;
+
+          svgBirds.push({
+            g, bodyPath, slitsPath,
+            x: 0, y: 0, vx: 0, vy: 0,
+            alongOffset: row.along + vLag,
+            spreadBand: across,
+            scale: row.scale,
+            phase: id * 0.72,
+            flapSpeed: 0.22 + (id % 4) * 0.03
+          });
+          id++;
+        }
+      });
+    }
+
+    function resetBirdsAt(lngLat) {
+      const p = map.project(lngLat);
+      for (const b of svgBirds) {
+        b.x = p.x + b.alongOffset * 0.3;
+        b.y = p.y + b.spreadBand * 0.3;
+        b.vx = 0; b.vy = 0;
+      }
+    }
+
+    function updateSvgBirds(headLngLat, nextLngLat, t) {
+      const headPx = map.project(headLngLat);
+      const nextPx = map.project(nextLngLat);
+      let dxDir = nextPx.x - headPx.x;
+      let dyDir = nextPx.y - headPx.y;
+      const len = Math.hypot(dxDir, dyDir) || 1;
+      dxDir /= len; dyDir /= len;
+
+      const perpX = -dyDir, perpY = dxDir;
+      const flightAngleDeg = (Math.atan2(dyDir, dxDir) * 180) / Math.PI;
+      const altitudeLift = -85 * Math.sin(t * Math.PI);
+
+      for (let i = 0; i < svgBirds.length; i++) {
+        const a = svgBirds[i];
+        const sway = Math.sin(t * Math.PI * 2.5 + a.phase) * 7;
+        const targetX = headPx.x + dxDir * a.alongOffset + perpX * (a.spreadBand + sway);
+        const targetY = headPx.y + dyDir * a.alongOffset + perpY * (a.spreadBand + sway) + altitudeLift;
+
+        a.vx += (targetX - a.x) * 0.06;
+        a.vy += (targetY - a.y) * 0.06;
+        a.vx *= 0.80; a.vy *= 0.80;
+        a.x += a.vx; a.y += a.vy;
+        a.phase += a.flapSpeed;
+
+        const flap = Math.sin(a.phase);
+        const wingTipY = -18 + flap * 9.5;
+        const wingMidY = -9 + flap * 5.2;
+
+        const bodyD = `M 16,-0.5 Q 7,-2.2 1,-1.6 Q -5,${wingMidY} -14,${wingTipY} L -11,${wingTipY * 0.45} L -16,2.8 L -6,2.5 Q 4,2.1 16,-0.5 Z`;
+        const slitsD = `M -2,-2.2 L -7.5,${wingTipY * 0.86} M -4.5,-1.6 L -10.5,${wingTipY * 0.72} M -7,-1.0 L -13.2,${wingTipY * 0.56} M -9.2,-0.3 L -14.6,${wingTipY * 0.38}`;
+        const pitchTilt = Math.max(-10, Math.min(10, flap * 7));
+
+        a.bodyPath.setAttribute("d", bodyD);
+        a.slitsPath.setAttribute("d", slitsD);
+        a.g.setAttribute("transform", `translate(${a.x.toFixed(1)}, ${a.y.toFixed(1)}) rotate(${(flightAngleDeg + pitchTilt).toFixed(1)}) scale(${a.scale.toFixed(2)})`);
+      }
+
+      let sumLng = 0, sumLat = 0;
+      for (const b of svgBirds) {
+        const unproj = map.unproject([b.x, b.y]);
+        sumLng += unproj.lng; sumLat += unproj.lat;
+      }
+      return [sumLng / svgBirds.length, sumLat / svgBirds.length];
+    }
+
+    // Smart Stack Side Card Logic
+    const cardGroup = document.getElementById("cardGroup");
+    const soundUnlockBtn = document.getElementById("soundUnlockBtn");
+    let timeouts = [];
+    let animId = null;
+    let activeVideos = [];
+
+    function clearAllTimers() {
+      timeouts.forEach((t) => clearTimeout(t));
+      timeouts = [];
+    }
+
+    function stopCardVideos() {
+      activeVideos.forEach((v) => {
+        v.pause();
+        v.currentTime = 0;
+      });
+      activeVideos = [];
+    }
+
+    function playSwoosh(freq = 260) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(65, ctx.currentTime + 0.35);
+
+        gain.gain.setValueAtTime(0.05, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.35);
+      } catch (e) {}
+    }
+
+    function getInitialTransform(fromSide) {
+      if (fromSide === "left") {
+        return "translate3d(-140%, 30px, 120px) rotateY(20deg) rotateZ(-7deg) scale(1.08)";
+      }
+      return "translate3d(140%, 30px, 120px) rotateY(-20deg) rotateZ(7deg) scale(1.08)";
+    }
+
+    function getExitTransform(toSide) {
+      if (toSide === "right") {
+        return "translate3d(145%, 20px, 100px) rotateY(18deg) rotateZ(6deg) scale(0.95)";
+      }
+      return "translate3d(-145%, 20px, 100px) rotateY(-18deg) rotateZ(-6deg) scale(0.95)";
+    }
+
+    function createCards(fromSide) {
+      stopCardVideos();
+      cardGroup.style.transition = "none";
+      cardGroup.style.transform = "translate3d(0px, 0px, 0px) scale(1)";
+      cardGroup.style.opacity = "1";
+      cardGroup.innerHTML = "";
+
+      return cardsData.map((data, index) => {
+        const card = document.createElement("div");
+        card.className = "stack-card";
+        card.style.zIndex = index + 1;
+        card.style.opacity = "0";
+        card.style.transform = getInitialTransform(fromSide);
+        card.innerHTML = `
+          <video src="${data.video}" muted loop playsinline preload="auto"></video>
+          <div class="card-info">
+            <div class="card-title">${data.title}</div>
+            <div class="card-sub">${data.sub}</div>
+          </div>
+        `;
+        const video = card.querySelector("video");
+        activeVideos.push(video);
+        cardGroup.appendChild(card);
+        return card;
+      });
+    }
+
+    soundUnlockBtn.addEventListener("click", () => {
+      const targetVid = activeVideos[0];
+      if (targetVid) {
+        targetVid.muted = false;
+        targetVid.volume = 1.0;
+        targetVid.play().catch(() => {});
+      }
+      soundUnlockBtn.style.display = "none";
+    });
+
+    function runCardPhase({ fromSide, toSide, token, onComplete }) {
+      if (token !== runToken) return;
+      const cardElements = createCards(fromSide);
+      void cardGroup.offsetWidth;
+
+      const inInterval = 850;
+      const enterDuration = 1250;
+      const zoomDelay = 850;
+      const zoomDuration = 1900;
+      const exitDuration = 1100;
+
+      const activeX = fromSide === "left" ? -26 : 26;
+
+      cardElements.forEach((card, i) => {
+        const t = setTimeout(() => {
+          if (token !== runToken) return;
+          const vid = card.querySelector("video");
+          if (vid) {
+            vid.currentTime = 0;
+            vid.play().catch(() => {});
+          }
+
+          card.style.transition = `transform ${enterDuration}ms cubic-bezier(0.22, 1, 0.36, 1), opacity 0.75s ease, filter 0.85s ease`;
+          card.style.opacity = "1";
+          card.style.filter = "brightness(1)";
+          card.style.transform = `translate3d(${activeX}px, 0px, 0px) rotateY(0deg) rotateZ(0deg) scale(1)`;
+          playSwoosh(240 + i * 22);
+
+          for (let j = 0; j < i; j++) {
+            const depth = i - j;
+            const dirSign = fromSide === "left" ? 1 : -1;
+            const offsetX = activeX + dirSign * depth * 24;
+            const offsetY = -depth * 14;
+            const scale = Math.max(0.72, 1 - depth * 0.055);
+            const brightness = Math.max(0.32, 1 - depth * 0.16);
+            const rotateZ = -dirSign * depth * 2.4;
+            const rotateY = -dirSign * depth * 3.5;
+
+            cardElements[j].style.transform =
+              `translate3d(${offsetX}px, ${offsetY}px, ${-depth * 40}px) rotateY(${rotateY}deg) rotateZ(${rotateZ}deg) scale(${scale})`;
+            cardElements[j].style.filter = `brightness(${brightness})`;
+          }
+
+          if (i === cardElements.length - 1) {
+            const zoomTimer = setTimeout(() => {
+              if (token !== runToken) return;
+              card.style.transition = `transform ${zoomDuration}ms cubic-bezier(0.25, 1, 0.5, 1), opacity 0.75s ease, filter 0.85s ease`;
+              card.style.transform = "translate3d(0px, 0px, 50px) scale(1.12)";
+            }, zoomDelay);
+            timeouts.push(zoomTimer);
+          }
+        }, i * inInterval + 150);
+
+        timeouts.push(t);
+      });
+
+      const exitStartTime = (cardElements.length - 1) * inInterval + 150 + zoomDelay + zoomDuration;
+      const exitTimer = setTimeout(() => {
+        if (token !== runToken) return;
+        cardGroup.style.transition = `transform ${exitDuration}ms cubic-bezier(0.76, 0, 0.24, 1), opacity 0.9s ease`;
+        cardGroup.style.transform = getExitTransform(toSide);
+        cardGroup.style.opacity = "0";
+        playSwoosh(175);
+      }, exitStartTime);
+
+      const finishTimer = setTimeout(() => {
+        if (token !== runToken) return;
+        if (onComplete) onComplete();
+      }, exitStartTime + exitDuration);
+
+      timeouts.push(exitTimer, finishTimer);
+    }
+
+    const fullArc = turf.greatCircle(
+      turf.point(CYPRUS_CENTER),
+      turf.point(BD_CENTER),
+      { npoints: 240 }
+    );
+    const arcCoords = fullArc.geometry.coordinates;
+
+    function runSequence() {
+      const token = ++runToken;
+      cycleStartTime = performance.now();
+      currentStageLabel = "Map Intro (0–2s)";
+
+      if (animId) cancelAnimationFrame(animId);
+      clearAllTimers();
+      stopCardVideos();
+      cardGroup.innerHTML = "";
+      cardGroup.style.opacity = "0";
+      mapBlurOverlay.classList.remove("active");
+      soundUnlockBtn.style.display = "none";
+
+      applyCalloutTheme(0);
+      bdCallout.classList.remove("visible");
+      cyprusCallout.classList.add("visible");
+
+      const routeSrc = map.getSource("flight-route");
+      if (routeSrc) {
+        routeSrc.setData({
+          type: "Feature",
+          geometry: { type: "LineString", coordinates: [arcCoords[0], arcCoords[0]] }
+        });
+      }
+
+      map.jumpTo({ center: CYPRUS_CENTER, zoom: 6.5, pitch: 40, bearing: 0 });
+      syncLockedCallouts();
+      resetBirdsAt(CYPRUS_CENTER);
+      updateHud(0, "Cyprus");
+
+      // ২ সেকেন্ড পর স্মার্ট স্ট্যাক কার্ড অ্যানিমেশন শুরু
+      const startCardsTimer = setTimeout(() => {
+        if (token !== runToken) return;
+        currentStageLabel = "Cards Phase 1 (Right → Left)";
+        runCardPhase({
+          fromSide: "right",
+          toSide: "left",
+          token,
+          onComplete: () => {
+            const pauseTimer = setTimeout(() => {
+              if (token !== runToken) return;
+              currentStageLabel = "Cards Phase 2 (Left → Right)";
+              runCardPhase({
+                fromSide: "left",
+                toSide: "right",
+                token,
+                onComplete: () => {
+                  currentStageLabel = "Cards Completed";
+                }
+              });
+            }, 1000);
+            timeouts.push(pauseTimer);
+          }
+        });
+      }, CARDS_START_DELAY_MS);
+      timeouts.push(startCardsTimer);
+
+      // কার্ড প্রবেশের ঠিক ৫ সেকেন্ড পর (7s-এ) ম্যাপটিকে ফাস্ট বক্স ব্লার দিয়ে ঢেকে দেওয়া হবে
+      const blurTimer = setTimeout(() => {
+        if (token !== runToken) return;
+        mapBlurOverlay.classList.add("active");
+      }, MAP_BLUR_DELAY_MS);
+      timeouts.push(blurTimer);
+
+      // ২০ সেকেন্ড পূর্ণ হলে কার্ড ক্লিনআপ ও HUD আপডেট
+      const stopAllTimer = setTimeout(() => {
+        if (token !== runToken) return;
+        clearAllTimers();
+        cardGroup.style.transition = "opacity 0.5s ease";
+        cardGroup.style.opacity = "0";
+        stopCardVideos();
+        currentStageLabel = "Completed (20.00s)";
+        updateHud(20, "Bangladesh (-25°)");
+      }, TOTAL_DURATION_MS);
+      timeouts.push(stopAllTimer);
+
+      function frame(now) {
+        if (token !== runToken) return;
+        const elapsed = now - cycleStartTime;
+        const totalT = Math.min(elapsed / TOTAL_DURATION_MS, 1);
+
+        if (elapsed <= MAP_FLIGHT_MS) {
+          const t = Math.min(elapsed / MAP_FLIGHT_MS, 1);
+          const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+          const themeIdx = t < 0.45 ? 0 : t < 0.9 ? 1 : 2;
+          applyCalloutTheme(themeIdx);
+
+          const idx = Math.max(1, Math.min(arcCoords.length - 1, Math.floor(ease * (arcCoords.length - 1))));
+          const currentCoords = arcCoords.slice(0, idx + 1);
+          const head = currentCoords[currentCoords.length - 1];
+          const nextHead = arcCoords[Math.min(arcCoords.length - 1, idx + 4)];
+
+          if (routeSrc) {
+            routeSrc.setData({
+              type: "Feature",
+              geometry: { type: "LineString", coordinates: currentCoords }
+            });
+          }
+
+          const flockCenter = updateSvgBirds(head, nextHead, t) || head;
+          const followTarget = [
+            head[0] * 0.65 + flockCenter[0] * 0.35,
+            head[1] * 0.65 + flockCenter[1] * 0.35
+          ];
+
+          const zoom = 6.5 - Math.sin(t * Math.PI) * 2.4;
+          const pitch = 40 + Math.sin(t * Math.PI) * 16;
+          const bearing = -25 * Math.pow(t, 2);
+
+          map.jumpTo({ center: followTarget, zoom, pitch, bearing });
+          syncLockedCallouts();
+          updateHud(elapsed / 1000, t < 0.5 ? "Flock Heading East" : "Approaching BD");
+        } else {
+          applyCalloutTheme(2);
+          bdCallout.classList.add("visible");
+          map.jumpTo({ center: BD_CENTER, zoom: 6.2, pitch: 44, bearing: -25 });
+          updateSvgBirds(BD_CENTER, [BD_CENTER[0] + 1.5, BD_CENTER[1] - 0.5], 1);
+          syncLockedCallouts();
+          updateHud(elapsed / 1000, "Bangladesh (-25°)");
+        }
+
+        if (totalT < 1) {
+          animId = requestAnimationFrame(frame);
+        }
+      }
+
+      animId = requestAnimationFrame(frame);
+    }
+
+    map.on("load", async () => {
+      initSvgBirds();
+
+      map.addSource("flight-route", {
+        type: "geojson",
+        data: { type: "Feature", geometry: { type: "LineString", coordinates: [CYPRUS_CENTER, CYPRUS_CENTER] } }
+      });
+
+      map.addLayer({
+        id: "flight-route-glow",
+        type: "line",
+        source: "flight-route",
+        paint: { "line-color": "#c084fc", "line-width": 8, "line-opacity": 0.32, "line-blur": 4 }
+      });
+
+      map.addLayer({
+        id: "flight-route-line",
+        type: "line",
+        source: "flight-route",
+        paint: { "line-color": "#e9d5ff", "line-width": 3, "line-dasharray": [2, 1.5] }
+      });
+
+      try {
+        const res = await fetch("https://raw.githubusercontent.com/datasets/geo-countries/master/data/countries.geojson");
+        const countries = await res.json();
+
+        const cyprus = countries.features.find(
+          (f) => f.properties?.["ISO3166-1-Alpha-2"] === "CY" || f.properties?.ADMIN === "Cyprus"
+        );
+        const bangladesh = countries.features.find(
+          (f) => f.properties?.["ISO3166-1-Alpha-2"] === "BD" || f.properties?.ADMIN === "Bangladesh"
+        );
+
+        if (cyprus) {
+          map.addSource("cyprus-border", { type: "geojson", data: cyprus });
+          map.addLayer({ id: "cyprus-fill", type: "fill", source: "cyprus-border", paint: { "fill-color": "#c084fc", "fill-opacity": 0.14 } });
+          map.addLayer({ id: "cyprus-line", type: "line", source: "cyprus-border", paint: { "line-color": "#a855f7", "line-width": 3 } });
+        }
+
+        if (bangladesh) {
+          map.addSource("bd-border", { type: "geojson", data: bangladesh });
+          map.addLayer({ id: "bd-fill", type: "fill", source: "bd-border", paint: { "fill-color": "#34d399", "fill-opacity": 0.16 } });
+          map.addLayer({ id: "bd-line", type: "line", source: "bd-border", paint: { "line-color": "#34d399", "line-width": 3.5 } });
+        }
+      } catch (e) {
+        console.error("GeoJSON load error:", e);
+      }
+
+      runSequence();
+    });
+
+    document.getElementById("replayBtn").addEventListener("click", runSequence);
+  </script>
 </body>
 </html>
